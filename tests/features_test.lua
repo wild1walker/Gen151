@@ -257,6 +257,13 @@ do
     return realPush(g, id, ...)
   end
   intro.stay.onShown()
+  -- the engine holds the line for fifty frames before the movie starts
+  -- (EVOLVING_TEXT_FRAMES)
+  for _ = 1, 60 do
+    local top = game.stack:top()
+    if captured or top == intro then break end
+    top:update(1 / 60)
+  end
   Screens.push = realPush
 
   check(captured ~= nil, "cable: it pushes the evolution screen")
@@ -324,6 +331,91 @@ do
   eq(bag.items[1].value, "POTION",
     "cable: leaving what was next to it selected")
 
+  run.release()
+end
+
+-- ------------------------- the LINK CABLE, on the engine's own screens
+--
+-- The block above stubs EvolutionState, and that is how a lock-up shipped:
+-- the engine started leaving a white, opaque layer up when its evolution
+-- movie ends (Evolution.clearScreen), for the caller to take down.  The
+-- cable raised the movie itself and only knew about its own "is evolving!"
+-- box, so the layer stayed: the cable broke on a white screen, and once the
+-- last box closed there was nothing on top that could hear a button.
+--
+-- So this one runs the whole thing on the engine's real StateStack, TextBox
+-- and EvolutionState, pressing A until nothing moves, and asks the only
+-- question a player has: am I back where I was?
+do
+  local run, data = load()
+  local game = stubGame(data)
+  local StateStack = require("src.core.StateStack")
+  local Game = require("src.core.Game")
+  local stack = setmetatable({}, { __index = StateStack })
+  stack:init()
+  game.stack = stack
+  game.input = { wasPressed = function(_, b) return b == "a" end,
+                 isDown = function() return false end }
+  run.loader.game = game
+
+  -- the numbers and the pictures the evolution screen asks for; the
+  -- fixture's own mon answers both
+  local donor = data.pokemon.FIXMON_A
+  for _, id in ipairs({ "KADABRA", "ALAKAZAM", "GRAVELER", "GOLEM" }) do
+    for k, v in pairs(donor) do
+      if data.pokemon[id][k] == nil then data.pokemon[id][k] = deepCopy(v) end
+    end
+    data.pokemon[id].learnset = {}
+  end
+
+  local realStack = Game.stack
+  Game.stack = stack
+
+  local function useOn(species, into)
+    stack:init()
+    local field = { isOverworld = true, isOpaque = true, update = function() end }
+    local bag = { items = { { value = "LINK_CABLE", right = "x2" } }, index = 1,
+                  update = function() end }
+    -- PartyMenu:close, which only pops itself when it is what is on top
+    local picker = { update = function() end }
+    function picker.close()
+      if stack:top() == picker then stack:pop() end
+    end
+    stack:push(field)
+    stack:push(bag)
+    stack:push(picker)
+
+    game.save.inventory.LINK_CABLE = 2
+    game.save.bagOrder = { "LINK_CABLE" }
+    local mon = require("src.pokemon.Pokemon").new(data, "FIXMON_A", 30)
+    mon.species = species
+    game.save.party = { mon }
+    run.loader.hooks:call("item.use", function() end, game, nil, "LINK_CABLE",
+                          mon, bag, nil, picker)
+
+    -- a YES/NO answers its first row, which is YES, to the same A press
+    local said, frames = {}, 0
+    while frames < 6000 and stack:top() ~= bag do
+      frames = frames + 1
+      local text = boxText(stack:top())
+      if text then said[text] = true end
+      stack:update(1 / 60)
+    end
+
+    eq(mon.species, into, "cable, for real: " .. species .. " evolves")
+    eq(game.save.inventory.LINK_CABLE, 1,
+      "cable, for real: one cable is spent on " .. species)
+    check(said["The LINK CABLE broke!"],
+      "cable, for real: the cable breaks on screen")
+    eq(stack:top(), bag, "cable, for real: and the player is back in the bag, "
+      .. "not on a screen nothing can close (" .. species .. ")")
+    eq(#stack.states, 2, "cable, for real: with nothing left over it")
+  end
+
+  useOn("KADABRA", "ALAKAZAM")
+  useOn("GRAVELER", "GOLEM")
+
+  Game.stack = realStack
   run.release()
 end
 

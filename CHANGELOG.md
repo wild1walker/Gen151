@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.8.1] - 2026-12-23
+
+### Fixed
+
+- **Using a LINK CABLE no longer locks the game on a white screen.** KADABRA,
+  MACHOKE, GRAVELER and HAUNTER all evolved and the cable broke as it should,
+  and then the screen stayed white with nothing to press. Newer versions of
+  the game end the evolution movie on a blank white layer that whoever started
+  the movie has to take down, and the cable did not know about it. The cable
+  now hands the whole evolution to the game's own routine, which cleans up
+  after itself and brings the map's music back too.
+
+  The suite had the evolution screen stubbed out, which is how this got
+  through. It now also runs the cable from the bag to the bag on the game's
+  real screens.
+
 ## [1.8.0] - 2026-09-14
 
 ### Added
